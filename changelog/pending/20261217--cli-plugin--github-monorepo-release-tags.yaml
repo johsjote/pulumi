@@ -1,0 +1,4 @@
+component: cli/plugin
+kind: improvement
+body: Support `v<version>@<plugin-name>` release tags for plugins downloaded from `github://` sources
+time: 2026-12-17T10:09:24.799870161+01:00

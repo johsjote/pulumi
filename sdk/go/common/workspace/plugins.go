@@ -689,6 +689,16 @@ func (source *githubSource) downloadViaAPI(
 		source.host, source.organization, source.repository, version)
 	logging.V(9).Infof("plugin GitHub releases url: %s", releaseURL)
 	resp, length, err := source.getHTTPResponse(ctx, getHTTPResponse, releaseURL, "application/json")
+	if downErr, ok := errors.AsType[*downloadError](err); ok && downErr.code == 404 {
+		// Monorepos tag each plugin's releases as "v<version>@<name>".
+		monorepoURL := releaseURL + "@" + source.name
+		logging.V(9).Infof("plugin GitHub releases url: %s", monorepoURL)
+		var monoErr error
+		resp, length, monoErr = source.getHTTPResponse(ctx, getHTTPResponse, monorepoURL, "application/json")
+		if monoErr == nil {
+			err = nil
+		}
+	}
 	if err != nil {
 		return nil, -1, err
 	}

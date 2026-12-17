@@ -588,6 +588,36 @@ func TestPluginDownload(t *testing.T) {
 		assert.Equal(t, int(l), len(readBytes))
 		assert.Equal(t, expectedBytes, readBytes)
 	})
+	t.Run("Monorepo GitHub Releases", func(t *testing.T) {
+		t.Setenv("GITHUB_TOKEN", "")
+		version := semver.MustParse("4.32.0")
+		spec := PluginDescriptor{
+			PluginDownloadURL: "github://api.git.org/ourorg/mono",
+			Name:              "mockdl",
+			Version:           &version,
+			Kind:              apitype.PluginKind("resource"),
+		}
+		source, err := spec.GetSource()
+		require.NoError(t, err)
+		getHTTPResponse := func(req *http.Request) (io.ReadCloser, int64, error) {
+			switch req.URL.String() {
+			case "https://api.git.org/repos/ourorg/mono/releases/tags/v4.32.0":
+				return nil, -1, newDownloadError(404, req.URL, nil)
+			case "https://api.git.org/repos/ourorg/mono/releases/tags/v4.32.0@mockdl":
+				return newMockReadCloserString(`{"assets": [{
+					"url": "https://api.git.org/repos/ourorg/mono/releases/assets/123456",
+					"name": "pulumi-resource-mockdl-v4.32.0-darwin-amd64.tar.gz"
+				}]}`)
+			}
+			assert.Equal(t, "https://api.git.org/repos/ourorg/mono/releases/assets/123456", req.URL.String())
+			return newMockReadCloser(expectedBytes)
+		}
+		r, _, err := source.Download(t.Context(), *spec.Version, "darwin", "amd64", getHTTPResponse)
+		require.NoError(t, err)
+		readBytes, err := io.ReadAll(r)
+		require.NoError(t, err)
+		assert.Equal(t, expectedBytes, readBytes)
+	})
 	t.Run("Pulumi GitHub Releases With Checksum", func(t *testing.T) {
 		t.Setenv("GITHUB_TOKEN", "")
 		version := semver.MustParse("4.30.0")
