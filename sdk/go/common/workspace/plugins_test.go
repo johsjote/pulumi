@@ -978,51 +978,6 @@ func TestPluginGetLatestVersion(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, expectedVersion, *version)
 	})
-	t.Run("Monorepo GitHub Releases", func(t *testing.T) {
-		t.Setenv("GITHUB_TOKEN", "")
-		spec := PluginDescriptor{
-			PluginDownloadURL: "github://api.git.org/ourorg/mono",
-			Name:              "mock",
-			Kind:              apitype.PluginKind("resource"),
-		}
-		source, err := spec.GetSource()
-		require.NoError(t, err)
-		getHTTPResponse := func(req *http.Request) (io.ReadCloser, int64, error) {
-			switch req.URL.String() {
-			case "https://api.git.org/repos/ourorg/mono/releases/latest":
-				return newMockReadCloserString(`{"tag_name": "v9.0.0@other"}`)
-			case "https://api.git.org/repos/ourorg/mono/releases?per_page=100":
-				return newMockReadCloserString(`[
-					{"tag_name": "v9.0.0@other"},
-					{"tag_name": "v3.0.0@mock", "prerelease": true},
-					{"tag_name": "v2.1.0@mock"},
-					{"tag_name": "v2.0.0@mock"},
-					{"tag_name": "v1.0.0"}
-				]`)
-			}
-			panic("Unexpected call to getHTTPResponse: " + req.URL.String())
-		}
-		version, err := source.GetLatestVersion(t.Context(), getHTTPResponse)
-		require.NoError(t, err)
-		assert.Equal(t, semver.MustParse("2.1.0"), *version)
-	})
-	t.Run("Monorepo GitHub Latest Is Ours", func(t *testing.T) {
-		t.Setenv("GITHUB_TOKEN", "")
-		spec := PluginDescriptor{
-			PluginDownloadURL: "github://api.git.org/ourorg/mono",
-			Name:              "mock",
-			Kind:              apitype.PluginKind("resource"),
-		}
-		source, err := spec.GetSource()
-		require.NoError(t, err)
-		getHTTPResponse := func(req *http.Request) (io.ReadCloser, int64, error) {
-			assert.Equal(t, "https://api.git.org/repos/ourorg/mono/releases/latest", req.URL.String())
-			return newMockReadCloserString(`{"tag_name": "v1.2.3@mock"}`)
-		}
-		version, err := source.GetLatestVersion(t.Context(), getHTTPResponse)
-		require.NoError(t, err)
-		assert.Equal(t, semver.MustParse("1.2.3"), *version)
-	})
 	t.Run("Hit GitHub ratelimit", func(t *testing.T) {
 		t.Setenv("GITHUB_TOKEN", "")
 		spec := PluginDescriptor{

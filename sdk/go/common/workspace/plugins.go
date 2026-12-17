@@ -637,62 +637,11 @@ func (source *githubSource) GetLatestVersion(
 		return nil, fmt.Errorf("cannot decode github response len(%d): %w", length, err)
 	}
 
-	tag, plugin, monorepo := strings.Cut(release.TagName, "@")
-	if monorepo && plugin != source.name {
-		// The latest release of a monorepo belongs to another plugin, so look for the newest one tagged for ours.
-		return source.getLatestMonorepoVersion(ctx, getHTTPResponse)
-	}
-
-	parsedVersion, err := semver.ParseTolerant(tag)
+	parsedVersion, err := semver.ParseTolerant(release.TagName)
 	if err != nil {
 		return nil, fmt.Errorf("invalid plugin version %s: %w", release.TagName, err)
 	}
 	return &parsedVersion, nil
-}
-
-// getLatestMonorepoVersion finds the highest non-prerelease version among the releases tagged "v<version>@<name>".
-func (source *githubSource) getLatestMonorepoVersion(
-	ctx context.Context,
-	getHTTPResponse func(*http.Request) (io.ReadCloser, int64, error),
-) (*semver.Version, error) {
-	// ponytail: only scans the 100 most recent releases, add pagination if monorepos outgrow that.
-	releasesURL := fmt.Sprintf(
-		"https://%s/repos/%s/%s/releases?per_page=100",
-		source.host, source.organization, source.repository)
-	logging.V(9).Infof("plugin GitHub releases url: %s", releasesURL)
-	resp, length, err := source.getHTTPResponse(ctx, getHTTPResponse, releasesURL, "application/json")
-	if err != nil {
-		return nil, err
-	}
-	defer contract.IgnoreClose(resp)
-
-	var releases []struct {
-		TagName    string `json:"tag_name"`
-		Draft      bool   `json:"draft"`
-		Prerelease bool   `json:"prerelease"`
-	}
-	if err = json.NewDecoder(resp).Decode(&releases); err != nil {
-		return nil, fmt.Errorf("cannot decode github response len(%d): %w", length, err)
-	}
-
-	var latest *semver.Version
-	for _, release := range releases {
-		tag, plugin, ok := strings.Cut(release.TagName, "@")
-		if !ok || plugin != source.name || release.Draft || release.Prerelease {
-			continue
-		}
-		v, err := semver.ParseTolerant(tag)
-		if err != nil {
-			continue
-		}
-		if latest == nil || v.GT(*latest) {
-			latest = &v
-		}
-	}
-	if latest == nil {
-		return nil, fmt.Errorf("no release tagged v<version>@%s found in %s", source.name, releasesURL)
-	}
-	return latest, nil
 }
 
 func (source *githubSource) Download(
